@@ -1,0 +1,351 @@
+# Puck.City Subgraph Schema
+# =========================
+# Indexes all on-chain events for the dApp frontend.
+# Deployed on The Graph Network (or self-hosted for testnet).
+
+# ============================================
+# CITY AND TOKEN ENTITIES
+# ============================================
+
+type City @entity {
+  "City index (0-31)"
+  id: ID!
+  "City name (e.g. Toronto)"
+  name: String!
+  "NHL team abbreviation (e.g. TOR)"
+  abbreviation: String!
+  "CITY token contract address"
+  tokenAddress: Bytes!
+  "SAFE treasury wallet address"
+  treasuryAddress: Bytes!
+  "Current treasury balance in USDC (6 decimals)"
+  treasuryBalance: BigInt!
+  "Current circulating token supply (18 decimals)"
+  tokenSupply: BigInt!
+  "Current spot price on bonding curve (18 decimals WAD)"
+  spotPrice: BigInt!
+  "Total USDC volume bought for this city"
+  totalBuyVolume: BigInt!
+  "Total USDC volume sold for this city"
+  totalSellVolume: BigInt!
+  "Total number of buy transactions"
+  buyCount: Int!
+  "Total number of sell transactions"
+  sellCount: Int!
+  "Number of unique holders"
+  holderCount: Int!
+  "Whether trading is currently locked (live game)"
+  isLocked: Boolean!
+  "Season standings points"
+  seasonPoints: Int!
+  "Season wins"
+  seasonWins: Int!
+  "Season regulation + OT losses (not OT losses separately)"
+  seasonLosses: Int!
+  "Season OT/SO losses (earned 1 point each)"
+  seasonOTLosses: Int!
+  "Games played this season"
+  gamesPlayed: Int!
+  "Made playoffs this season"
+  madePlayoffs: Boolean!
+  "Deepest playoff round reached (0 if missed)"
+  playoffRoundReached: Int!
+  "Is current Stanley Cup champion"
+  isChampion: Boolean!
+  "All token purchases for this city"
+  purchases: [TokenPurchase!]! @derivedFrom(field: "city")
+  "All token sales for this city"
+  sales: [TokenSale!]! @derivedFrom(field: "city")
+  "All redistribution events involving this city"
+  redistributions: [Redistribution!]! @derivedFrom(field: "winnerCity")
+  "Hourly snapshots for charting"
+  hourlySnapshots: [CityHourlySnapshot!]! @derivedFrom(field: "city")
+  "Daily snapshots for charting"
+  dailySnapshots: [CityDailySnapshot!]! @derivedFrom(field: "city")
+}
+
+# ============================================
+# USER ENTITIES
+# ============================================
+
+type User @entity {
+  "User wallet address"
+  id: ID!
+  "All positions held by this user"
+  positions: [UserPosition!]! @derivedFrom(field: "user")
+  "Total portfolio value in USDC (calculated)"
+  totalPortfolioValue: BigInt!
+  "Total number of transactions"
+  transactionCount: Int!
+  "First interaction timestamp"
+  firstSeenAt: BigInt!
+  "Most recent interaction timestamp"
+  lastSeenAt: BigInt!
+}
+
+type UserPosition @entity {
+  "user address + city index"
+  id: ID!
+  "The user"
+  user: User!
+  "The city"
+  city: City!
+  "Token balance (18 decimals)"
+  balance: BigInt!
+  "Total USDC invested (cost basis)"
+  totalInvested: BigInt!
+  "Total USDC withdrawn (from sales)"
+  totalWithdrawn: BigInt!
+  "Loyalty tier (0=Bronze, 1=Silver, 2=Gold, 3=Platinum, 4=Diamond)"
+  loyaltyTier: Int!
+  "Days held continuously (oldest active batch)"
+  holdingDays: Int!
+  "Effective loyalty multiplier (in BPS, e.g. 15000 = 1.5x)"
+  effectiveMultiplier: BigInt!
+  "Timestamp of first purchase of this city"
+  firstPurchaseAt: BigInt!
+  "Timestamp of most recent purchase"
+  lastPurchaseAt: BigInt!
+}
+
+# ============================================
+# TRANSACTION ENTITIES
+# ============================================
+
+type TokenPurchase @entity(immutable: true) {
+  "Transaction hash + log index"
+  id: ID!
+  "Buyer"
+  buyer: User!
+  "City purchased"
+  city: City!
+  "USDC amount spent (6 decimals)"
+  usdcAmount: BigInt!
+  "Tokens received (18 decimals)"
+  tokenAmount: BigInt!
+  "Fee paid to platform (6 decimals)"
+  fee: BigInt!
+  "Spot price at time of purchase (WAD)"
+  priceAtPurchase: BigInt!
+  "Block timestamp"
+  timestamp: BigInt!
+  "Block number"
+  blockNumber: BigInt!
+  "Transaction hash"
+  txHash: Bytes!
+}
+
+type TokenSale @entity(immutable: true) {
+  "Transaction hash + log index"
+  id: ID!
+  "Seller"
+  seller: User!
+  "City sold"
+  city: City!
+  "Tokens sold (18 decimals)"
+  tokenAmount: BigInt!
+  "USDC received after fee (6 decimals)"
+  usdcProceeds: BigInt!
+  "Fee paid to platform (6 decimals)"
+  fee: BigInt!
+  "Spot price at time of sale (WAD)"
+  priceAtSale: BigInt!
+  "Block timestamp"
+  timestamp: BigInt!
+  "Block number"
+  blockNumber: BigInt!
+  "Transaction hash"
+  txHash: Bytes!
+}
+
+type CitySwap @entity(immutable: true) {
+  "Transaction hash + log index"
+  id: ID!
+  "User who swapped"
+  user: User!
+  "City swapped from"
+  fromCity: City!
+  "City swapped to"
+  toCity: City!
+  "Tokens sold from source city (18 decimals)"
+  fromAmount: BigInt!
+  "Tokens received in destination city (18 decimals)"
+  toAmount: BigInt!
+  "USDC value of swap (6 decimals)"
+  usdcValue: BigInt!
+  "Swap fee paid (6 decimals)"
+  fee: BigInt!
+  "Block timestamp"
+  timestamp: BigInt!
+  "Transaction hash"
+  txHash: Bytes!
+}
+
+# ============================================
+# GAME AND REDISTRIBUTION ENTITIES
+# ============================================
+
+type Redistribution @entity(immutable: true) {
+  "Game ID (from NHL API)"
+  id: ID!
+  "Winning city"
+  winnerCity: City!
+  "Losing city"
+  loserCity: City!
+  "Is this a playoff game"
+  isPlayoff: Boolean!
+  "Playoff round (0 for regular season, 1-4 for playoffs)"
+  playoffRound: Int!
+  "How the regular season game was decided (REG_WIN=0, OT_WIN=1, SO_WIN=2, N/A for playoffs)"
+  regSeasonResultType: Int
+  "Amount credited to winner treasury (USDC 6 decimals)"
+  winnerReceived: BigInt!
+  "Gross amount debited from loser treasury (USDC 6 decimals)"
+  loserPaid: BigInt!
+  "Consolation returned to loser (regular season OT/SO only, 0 for playoffs)"
+  loserConsolation: BigInt!
+  "Platform fee (USDC 6 decimals)"
+  platformFee: BigInt!
+  "Championship pool contribution (USDC 6 decimals)"
+  championshipPoolFee: BigInt!
+  "Block timestamp"
+  timestamp: BigInt!
+  "Transaction hash"
+  txHash: Bytes!
+}
+
+type SeriesElimination @entity(immutable: true) {
+  "Eliminated city ID"
+  id: ID!
+  "City that was eliminated"
+  eliminatedCity: City!
+  "City that advanced"
+  advancingCity: City!
+  "Bonus amount transferred (USDC 6 decimals)"
+  bonusAmount: BigInt!
+  "Block timestamp"
+  timestamp: BigInt!
+  "Transaction hash"
+  txHash: Bytes!
+}
+
+type ChampionshipDistribution @entity(immutable: true) {
+  "Season identifier"
+  id: ID!
+  "Champion city"
+  championCity: City!
+  "Amount awarded to champion (USDC 6 decimals)"
+  championAmount: BigInt!
+  "Runner-up city"
+  runnerUpCity: City!
+  "Amount awarded to runner-up (USDC 6 decimals)"
+  runnerUpAmount: BigInt!
+  "Block timestamp"
+  timestamp: BigInt!
+}
+
+# ============================================
+# TRADING LOCK ENTITIES
+# ============================================
+
+type TradingLock @entity {
+  "Game ID"
+  id: ID!
+  "Home city"
+  homeCity: City!
+  "Away city"
+  awayCity: City!
+  "Lock start timestamp"
+  lockedAt: BigInt!
+  "Unlock timestamp (null if still locked)"
+  unlockedAt: BigInt
+  "Whether currently active"
+  isActive: Boolean!
+}
+
+# ============================================
+# TIME SERIES SNAPSHOTS (for charts)
+# ============================================
+
+type CityHourlySnapshot @entity {
+  "city index + hour timestamp"
+  id: ID!
+  city: City!
+  "Hour start timestamp"
+  hourStart: BigInt!
+  "Treasury balance at snapshot"
+  treasuryBalance: BigInt!
+  "Token supply at snapshot"
+  tokenSupply: BigInt!
+  "Spot price at snapshot (WAD)"
+  spotPrice: BigInt!
+  "Buy volume during this hour"
+  hourlyBuyVolume: BigInt!
+  "Sell volume during this hour"
+  hourlySellVolume: BigInt!
+  "Number of trades during this hour"
+  hourlyTradeCount: Int!
+}
+
+type CityDailySnapshot @entity {
+  "city index + day timestamp"
+  id: ID!
+  city: City!
+  "Day start timestamp"
+  dayStart: BigInt!
+  "Treasury balance at end of day"
+  treasuryBalance: BigInt!
+  "Token supply at end of day"
+  tokenSupply: BigInt!
+  "Spot price at end of day (WAD)"
+  spotPrice: BigInt!
+  "Buy volume during this day"
+  dailyBuyVolume: BigInt!
+  "Sell volume during this day"
+  dailySellVolume: BigInt!
+  "Swap volume during this day"
+  dailySwapVolume: BigInt!
+  "Number of trades during this day"
+  dailyTradeCount: Int!
+  "Redistribution received (if team won)"
+  dailyRedistributionReceived: BigInt!
+  "Redistribution paid (if team lost)"
+  dailyRedistributionPaid: BigInt!
+  "Standings points at end of day"
+  seasonPoints: Int!
+  "Season record at end of day"
+  seasonWins: Int!
+  seasonLosses: Int!
+  seasonOTLosses: Int!
+}
+
+# ============================================
+# GLOBAL PROTOCOL METRICS
+# ============================================
+
+type ProtocolMetrics @entity {
+  "Singleton: always id = '1'"
+  id: ID!
+  "Total value locked across all 32 city treasuries"
+  totalTVL: BigInt!
+  "Platform treasury balance"
+  platformBalance: BigInt!
+  "Championship pool balance"
+  championshipPoolBalance: BigInt!
+  "Total cumulative buy volume"
+  totalBuyVolume: BigInt!
+  "Total cumulative sell volume"
+  totalSellVolume: BigInt!
+  "Total cumulative swap volume"
+  totalSwapVolume: BigInt!
+  "Total platform fee revenue"
+  totalFeeRevenue: BigInt!
+  "Total amount redistributed between treasuries"
+  totalRedistributed: BigInt!
+  "Total unique users"
+  totalUsers: Int!
+  "Total games processed"
+  totalGamesProcessed: Int!
+  "Current season active"
+  seasonActive: Boolean!
+}
